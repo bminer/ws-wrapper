@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- Handlers that return `null` (or a Promise resolving to `null`) now resolve the
+  request with `null` instead of opening a bogus anonymous channel. Plain event
+  handlers that return `null` no longer send a message to the remote end.
+
 ## [4.3.1] - 2026-05-03
 
 ### Changed

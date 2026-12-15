@@ -2336,6 +2336,32 @@ test("iterableHandler: throws TypeError when fn is not a function", () => {
 })
 
 // ---------------------------------------------------------------------------
+// Handlers returning null
+// ---------------------------------------------------------------------------
+
+test("handler returning null resolves the request with null", async () => {
+	const socket = makeSocket()
+	const wrapper = new WebSocketWrapper(socket, {})
+	wrapper.on("sync", () => null)
+	wrapper.on("async", async () => null)
+	for (const [i, name] of ["sync", "async"].entries()) {
+		wrapper._onMessage(JSON.stringify({ i: i + 1, a: [name] }))
+		await new Promise((resolve) => setImmediate(resolve))
+		assert.deepEqual(lastSent(socket), { i: i + 1, d: null })
+	}
+	assert.equal(wrapper._anonymousChannels.size, 0)
+})
+
+test("event handler returning null sends nothing", () => {
+	const socket = makeSocket()
+	const wrapper = new WebSocketWrapper(socket, {})
+	wrapper.on("evt", () => null)
+	wrapper._onMessage(JSON.stringify({ a: ["evt"] }))
+	assert.deepEqual(socket.sent, [])
+	assert.equal(wrapper._anonymousChannels.size, 0)
+})
+
+// ---------------------------------------------------------------------------
 // Package-level named exports
 // ---------------------------------------------------------------------------
 

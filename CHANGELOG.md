@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-15
+
 ### Added
 
 - `DisconnectedError`, the reason given when an anonymous channel or inbound
@@ -44,6 +46,12 @@ and this project adheres to
   the requestor is still waiting, the request is rejected.
 - If both ends open an anonymous channel with the same ID, the request is now
   rejected instead of delivering messages to the wrong channel.
+
+## [4.3.2] - 2026-09-08
+
+### Changed
+
+- Updated dependencies.
 
 ## [4.3.1] - 2026-05-03
 
@@ -179,7 +187,9 @@ and this project adheres to
 
 - Example app bug fixes.
 
-[unreleased]: https://github.com/bminer/ws-wrapper/compare/v4.3.1...HEAD
+[unreleased]: https://github.com/bminer/ws-wrapper/compare/v4.4.0...HEAD
+[4.4.0]: https://github.com/bminer/ws-wrapper/compare/v4.3.2...v4.4.0
+[4.3.2]: https://github.com/bminer/ws-wrapper/compare/v4.3.1...v4.3.2
 [4.3.1]: https://github.com/bminer/ws-wrapper/compare/v4.3.0...v4.3.1
 [4.3.0]: https://github.com/bminer/ws-wrapper/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/bminer/ws-wrapper/compare/v4.1.0...v4.2.0

@@ -102,7 +102,7 @@ a sample chat application (recommended).
 // Use a bundler to make the next line of code "work" on the browser
 import WebSocketWrapper from "ws-wrapper"
 // Create a new socket
-const socket = new WebSocketWrapper(new WebSocket("ws://" + location.hostname))
+const socket = new WebSocketWrapper(new WebSocket("ws://" + location.host))
 // Now use the WebSocketWrapper API... `socket.emit` for example
 socket.emit("msg", "my_name", "This is a test message")
 // See additional examples below...

@@ -36,6 +36,8 @@ and this project adheres to
 - An anonymous channel that is closed before its handler returns it, e.g. because
   the request was cancelled, is no longer registered as open forever. If the
   requestor is still waiting, the request is rejected.
+- If both ends open an anonymous channel with the same ID, the request is now
+  rejected instead of delivering messages to the wrong channel.
 
 ## [4.3.1] - 2026-05-03
 

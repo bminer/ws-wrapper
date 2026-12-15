@@ -1,0 +1,302 @@
+import { strict as assert } from "assert"
+import test from "node:test"
+import WebSocketWrapper, { iterableHandler } from "../index.mjs"
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Create two connected sockets; messages are delivered asynchronously. */
+function makeSocketPair() {
+	const make = () => ({
+		constructor: { CONNECTING: 0, OPEN: 1 },
+		readyState: 1,
+		peer: null,
+		sent: [],
+		send(msg) {
+			this.sent.push(JSON.parse(msg))
+			const { peer } = this
+			setTimeout(() => peer?.onmessage?.({ data: msg }), 1)
+		},
+		close() {},
+	})
+	const a = make()
+	const b = make()
+	a.peer = b
+	b.peer = a
+	return [a, b]
+}
+
+/** Drop the connection: both ends see a "close" event. */
+function drop(...sockets) {
+	for (const socket of sockets) {
+		socket.readyState = 3 // CLOSED
+		socket.peer = null
+	}
+	for (const socket of sockets) socket.onclose?.({})
+}
+
+function openChannel() {
+	return this.channel()
+}
+
+// ---------------------------------------------------------------------------
+// Disconnecting and re-binding
+// ---------------------------------------------------------------------------
+
+test("disconnect closes anonymous channels on both ends", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	let handlerChan
+	server.on("sub", function () {
+		return (handlerChan = this.channel())
+	})
+	const chan = await client.request("sub")
+	let closedBeforeEvent
+	client.on("disconnect", () => {
+		closedBeforeEvent = chan.closeSignal.aborted
+	})
+	drop(a, b)
+	assert.equal(closedBeforeEvent, true)
+	for (const c of [chan, handlerChan]) {
+		assert.equal(c.closeSignal.aborted, true)
+		assert.equal(c.closeSignal.reason.name, "DisconnectedError")
+		assert.throws(() => c.emit("x"), /closed/)
+	}
+	assert.equal(client._anonymousChannels.size, 0)
+	assert.equal(server._anonymousChannels.size, 0)
+})
+
+test("disconnect makes a stream consumer throw instead of hanging", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	server.on(
+		"stream",
+		iterableHandler(async function* () {
+			yield 1
+			await new Promise(() => {})
+		})
+	)
+	const iter = (await client.request("stream"))[Symbol.asyncIterator]()
+	assert.equal((await iter.next()).value, 1)
+	const next = iter.next()
+	drop(a, b)
+	await assert.rejects(
+		Promise.race([next, tick(50).then(() => "hung")]),
+		/closed before iteration completed/
+	)
+})
+
+test("disconnect aborts this.signal and channels that are not open yet", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	let signal, early, late
+	server.on("slow", async function () {
+		signal = this.signal
+		early = this.channel()
+		await tick(20)
+		return early
+	})
+	server.on("slower", async function () {
+		await tick(20)
+		return (late = this.channel())
+	})
+	client.request("slow").catch(() => {})
+	client.request("slower").catch(() => {})
+	await tick(5)
+	assert.equal(server.activeRequestCount, 2)
+	drop(a, b)
+	assert.equal(server.activeRequestCount, 0)
+	assert.equal(signal.aborted, true)
+	assert.equal(signal.reason.name, "DisconnectedError")
+	await tick(30)
+	for (const c of [early, late]) {
+		assert.equal(c.closeSignal.aborted, true)
+		assert.equal(c.closeSignal.reason.name, "DisconnectedError")
+	}
+	assert.equal(server._anonymousChannels.size, 0)
+})
+
+test("bind() to a new socket closes anonymous channels", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	server.on("sub", openChannel)
+	const chan = await client.request("sub")
+	client.bind(a) // same socket; nothing to tear down
+	assert.equal(chan.closeSignal.aborted, false)
+	client.bind(makeSocketPair()[0])
+	assert.equal(chan.closeSignal.reason.name, "DisconnectedError")
+})
+
+test("close listeners may close other channels and call bind()", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	server.on("sub", openChannel)
+	const chans = []
+	for (let n = 0; n < 4; n++) chans.push(await client.request("sub"))
+	let closed = 0
+	const [a2] = makeSocketPair()
+	for (const chan of chans) {
+		chan.closeSignal.addEventListener("abort", () => {
+			closed++
+			for (const other of chans) other.close()
+			client.bind(a2)
+		})
+	}
+	drop(a, b)
+	assert.equal(closed, 4)
+	assert.equal(client._anonymousChannels.size, 0)
+	assert.equal(client.socket, a2)
+})
+
+for (const finishes of ["while disconnected", "after bind()"]) {
+	for (const outcome of ["resolve", "reject"]) {
+		test(`handler that ${outcome}s ${finishes} does not answer the next connection's request`, async () => {
+			const [a, b] = makeSocketPair()
+			const client = new WebSocketWrapper(a)
+			const oldServer = new WebSocketWrapper(b)
+			let calls = 0
+			let finish
+			client.on("whoami", () => {
+				if (calls++ > 0) return tick(30).then(() => "fresh")
+				return new Promise((resolve, reject) => {
+					finish = () =>
+						outcome === "resolve" ? resolve("stale") : reject("stale")
+				})
+			})
+			oldServer.request("whoami").catch(() => {})
+			await tick()
+			drop(a, b)
+			if (finishes === "while disconnected") {
+				finish()
+				await tick()
+			}
+			const [a2, b2] = makeSocketPair()
+			const newServer = new WebSocketWrapper(b2)
+			const p = newServer.request("whoami")
+			client.bind(a2)
+			await tick()
+			assert.equal(client.activeRequestCount, 1)
+			if (finishes === "after bind()") finish()
+			await tick(5)
+			assert.equal(client.activeRequestCount, 1)
+			assert.equal(await p, "fresh")
+		})
+	}
+}
+
+test("handler that calls bind() does not respond on the new connection", async () => {
+	for (const returnsChannel of [false, true]) {
+		const [a, b] = makeSocketPair()
+		const client = new WebSocketWrapper(a)
+		const [a2] = makeSocketPair()
+		client.on("reconnect", function () {
+			const chan = this.channel()
+			client.bind(a2)
+			return returnsChannel ? chan : "stale"
+		})
+		new WebSocketWrapper(b).request("reconnect").catch(() => {})
+		await tick()
+		assert.equal(client.socket, a2)
+		assert.deepEqual(a2.sent, [])
+		assert.equal(client._anonymousChannels.size, 0)
+	}
+})
+
+test("middleware that finishes after a disconnect does not answer the next connection", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	new WebSocketWrapper(b).request("x").catch(() => {})
+	let next
+	client.use((name, args, n) => {
+		next = n
+	})
+	await tick()
+	drop(a, b)
+	const [a2] = makeSocketPair()
+	client.bind(a2)
+	next(new Error("denied"))
+	assert.deepEqual(a2.sent, [])
+})
+
+test("middleware may finish after its anonymous channel was closed", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	let handlerChan, next
+	server.on("sub", function () {
+		handlerChan = this.channel()
+		handlerChan.use((name, args, n) => {
+			next = n
+		})
+		return handlerChan
+	})
+	const chan = await client.request("sub")
+	chan.request("req").catch(() => {})
+	await tick()
+	assert.equal(server.activeRequestCount, 1)
+	drop(a, b)
+	assert.equal(handlerChan.closeSignal.aborted, true)
+	// Reconnect, so that a response could be sent
+	const [b2] = makeSocketPair()
+	server.bind(b2)
+	b.sent.length = 0
+	assert.doesNotThrow(() => next())
+	assert.deepEqual(b.sent, [])
+	assert.deepEqual(b2.sent, [])
+})
+
+test("messages tied to a closing connection are not queued for the next one", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	let finish
+	client.on("slow", () => new Promise((resolve) => (finish = resolve)))
+	server.on("sub", openChannel)
+	const chan = await client.request("sub")
+	server.request("slow").catch(() => {})
+	await tick()
+	a.readyState = 2 // CLOSING; "close" event has not fired yet
+	finish("stale")
+	await tick()
+	assert.throws(() => chan.emit("x"), /closed|disconnected/)
+	assert.throws(() => chan.request("x"), /closed|disconnected/)
+	chan.abort()
+	client.emit("plain", 1) // regular events are still queued
+	assert.deepEqual(client._pendingSend.map(JSON.parse), [{ a: ["plain", 1] }])
+})
+
+test("disconnect rejects requests sent on anonymous channels only", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	server.on("slow", () => new Promise(() => {}))
+	server.on("sub", function () {
+		return this.channel().on("slow", () => new Promise(() => {}))
+	})
+	const chan = await client.request("sub")
+	// Two requests are now pending: one on the channel, and an ordinary one
+	const onChannel = chan.request("slow")
+	const ordinary = client.request("slow")
+	assert.equal(client.pendingRequestCount, 2)
+	drop(a, b)
+	await assert.rejects(onChannel, { name: "DisconnectedError" })
+	// The ordinary request is still pending; only `abort()` rejects it
+	assert.equal(client.pendingRequestCount, 1)
+	client.abort()
+	await assert.rejects(ordinary, { name: "RequestAbortedError" })
+	assert.equal(client.pendingRequestCount, 0)
+})
+
+test("exports DisconnectedError", async () => {
+	const { DisconnectedError } = await import("../index.mjs")
+	assert.ok(DisconnectedError.prototype instanceof Error)
+	assert.equal(WebSocketWrapper.DisconnectedError, DisconnectedError)
+})

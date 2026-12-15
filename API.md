@@ -12,6 +12,12 @@ Constructs a new WebSocketWrapper and binds it to the native WebSocket instance.
 - `webSocketInstance` - the
   [WebSocket instance](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket)
 - `options`
+  - `server` - set to `true` if this end accepted the WebSocket connection (i.e.
+    on the server). Defaults to `false`, which is correct for browsers and any
+    other end that opened the connection. Clients send odd request IDs and
+    servers send even ones, so that anonymous channels opened by each end never
+    share an ID. If this is not set correctly, requests that open anonymous
+    channels may be rejected. Added in v4.4.0.
   - `debug` - set to `true` to print debugging messages to `console.log`; set to
     a function to call the custom function.
   - `errorToJSON` - function to encode Errors over the WebSocket. By default,

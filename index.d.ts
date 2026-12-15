@@ -288,6 +288,13 @@ export declare class WebSocketChannel<
 /** Options passed to the {@link WebSocketWrapper} constructor. */
 export interface WebSocketWrapperOptions {
 	/**
+	 * Set to `true` if this end accepted the WebSocket connection, or leave
+	 * `false` (the default) if it opened the connection. Ensures that anonymous
+	 * channels opened by each end never share an ID. Added in v4.4.0.
+	 */
+	server?: boolean
+
+	/**
 	 * Enable debug logging (`true` uses `console.log`) or supply a custom
 	 * logging function.
 	 */

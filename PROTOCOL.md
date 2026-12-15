@@ -21,8 +21,9 @@ The following message types are defined by ws-wrapper:
    name and some data, passed as arguments to the event handler.
 
 1. **Request** - Identified by an Object with `a` and `i` keys where `i` refers
-   to the unique request identifier. `i` must be a positive integer. The channel
-   name is optional.
+   to the unique request identifier. `i` must be a positive integer: odd if sent
+   by the client (the end that opened the WebSocket), or even if sent by the
+   server (the end that accepted it). The channel name is optional.
 
    ```javascript
    {
@@ -34,6 +35,10 @@ The following message types are defined by ws-wrapper:
 
    The client or server can send a Request, which is essentially an Event that
    needs some sort of server Response.
+
+   If neither end is naturally the client or server, they must agree on who
+   takes which role. Implementations prior to ws-wrapper v4.4 use both odd and
+   even request IDs on both ends, so receivers must accept any positive integer.
 
 1. **Response (Resolution)** - Identified by an Object with `i` and `d` keys
    where `i` is the request identifier and `d` is the response data.
@@ -93,7 +98,9 @@ The following message types are defined by ws-wrapper:
 1. **Anonymous Channel Creation** - Identified by an Object with `i` and `h`
    keys where `h` is truthy. Sent by the handler's side in response to a request
    when the handler returns an anonymous channel via `this.channel()`. The
-   channel ID is inferred from `i` (the original request ID).
+   channel ID is inferred from `i` (the original request ID). Since the client
+   and server use different request IDs, channels requested by each end never
+   share an ID.
 
    ```javascript
    { "i": 123, "h": 1 }

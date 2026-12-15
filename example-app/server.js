@@ -22,7 +22,7 @@ const users = {}
 // Listen for a socket to connect
 socketServer.on("connection", function (socket) {
 	// Upon connection, wrap the socket and save it in the `sockets` array
-	socket = new WebSocketWrapper(socket)
+	socket = new WebSocketWrapper(socket, { server: true })
 	sockets.push(socket)
 	// Setup event handlers on the socket
 	socket.of("chat").on("login", (username) => {

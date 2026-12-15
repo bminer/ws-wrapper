@@ -340,3 +340,61 @@ test("channel of a cancelled request is not opened", async () => {
 		assert.equal(server._anonymousChannels.size, 0, when)
 	}
 })
+
+// ---------------------------------------------------------------------------
+// Channel ID collisions (a peer that does not follow the odd/even rule)
+// ---------------------------------------------------------------------------
+
+test("handler rejects the request if the channel ID is in use", async () => {
+	const [a, b] = makeSocketPair()
+	const one = new WebSocketWrapper(a)
+	const two = new WebSocketWrapper(b)
+	let rejected
+	two.on("sub", openChannel)
+	one.on("sub", function () {
+		return (rejected = this.channel())
+	})
+	const chan = await one.request("sub")
+	await assert.rejects(two.request("sub"), /channel ID 1 is already in use/)
+	assert.equal(rejected.closeSignal.aborted, true)
+	// The first channel is unharmed and still works in both directions
+	const handlerChan = two._anonymousChannels.get(1)
+	const received = { requestor: [], handler: [] }
+	chan.on("evt", (v) => received.requestor.push(v))
+	handlerChan.on("evt", (v) => received.handler.push(v))
+	chan.emit("evt", "to handler")
+	handlerChan.emit("evt", "to requestor")
+	await tick()
+	assert.deepEqual(received, {
+		requestor: ["to requestor"],
+		handler: ["to handler"],
+	})
+})
+
+test("crossed creation responses with the same ID fail on both ends", async () => {
+	const [a, b] = makeSocketPair()
+	const one = new WebSocketWrapper(a)
+	const two = new WebSocketWrapper(b)
+	const handlerChans = []
+	for (const w of [one, two]) {
+		w.on("sub", function () {
+			const chan = this.channel()
+			handlerChans.push(chan)
+			return chan
+		})
+	}
+	const results = await Promise.allSettled([
+		one.request("sub"),
+		two.request("sub"),
+	])
+	await tick()
+	for (const { status, reason } of results) {
+		assert.equal(status, "rejected")
+		assert.match(reason.message, /channel ID 1 is already in use/)
+	}
+	assert.equal(handlerChans.length, 2)
+	for (const c of handlerChans) assert.equal(c.closeSignal.aborted, true)
+	assert.equal(one._anonymousChannels.size, 0)
+	assert.equal(two._anonymousChannels.size, 0)
+	assert.equal(one.pendingRequestCount, 0)
+})

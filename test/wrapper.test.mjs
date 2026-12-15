@@ -1,4 +1,5 @@
 import { strict as assert } from "assert"
+import { getEventListeners } from "node:events"
 import test from "node:test"
 import "../lib/channel-iterator.mjs"
 import { iterableHandler } from "../lib/iterable-handler.mjs"
@@ -1026,16 +1027,19 @@ test("channel() always returns the same instance for the same handler", () => {
 	assert.ok(called, "event handler was not called")
 })
 
-test("close() removes anonymous channel and cleans up signals", () => {
+test("close() removes anonymous channel and cleans up signals", async () => {
 	const socket = makeSocket()
 	const wrapper = new WebSocketWrapper(socket, {})
-	const p = wrapper.request("open-stream")
+	const ac = new AbortController()
+	const p = wrapper.signal(ac.signal).request("open-stream")
 	wrapper._onMessage(JSON.stringify({ i: 1, h: 1 }))
-	return p.then((chan) => {
-		assert.equal(wrapper._anonymousChannels.get(1), chan)
-		chan.close()
-		assert.equal(wrapper._anonymousChannels.get(1), undefined)
-	})
+	const chan = await p
+	assert.equal(wrapper._anonymousChannels.get(1), chan)
+	// The channel inherits the request's signal
+	assert.equal(getEventListeners(ac.signal, "abort").length, 1)
+	chan.close()
+	assert.equal(wrapper._anonymousChannels.get(1), undefined)
+	assert.equal(getEventListeners(ac.signal, "abort").length, 0)
 })
 
 test("inbound cancellation closes the anonymous channel on the handler side", async () => {

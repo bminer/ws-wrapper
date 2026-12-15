@@ -31,16 +31,17 @@ and this project adheres to
 - Handlers that return `null` (or a Promise resolving to `null`) now resolve the
   request with `null` instead of opening a bogus anonymous channel. Plain event
   handlers that return `null` no longer send a message to the remote end.
-- A cancellation received for an **inbound** request that has already finished is
-  now ignored. Previously, if an **outbound** request with the same request ID was
-  pending, the cancellation would incorrectly resolve it with `undefined`.
+- A cancellation received for an **inbound** request that has already finished
+  is now ignored. Previously, if an **outbound** request with the same request
+  ID was pending, the cancellation would incorrectly resolve it with
+  `undefined`.
 - Requests rejected by middleware or because they have no handler are no longer
   counted in `activeRequestCount` forever.
-- Responses to requests received on an old connection are no longer sent on a new
-  one after `bind()`, where they could settle an unrelated request.
-- An anonymous channel that is closed before its handler returns it, e.g. because
-  the request was cancelled, is no longer registered as open forever. If the
-  requestor is still waiting, the request is rejected.
+- Responses to requests received on an old connection are no longer sent on a
+  new one after `bind()`, where they could settle an unrelated request.
+- An anonymous channel that is closed before its handler returns it, e.g.
+  because the request was cancelled, is no longer registered as open forever. If
+  the requestor is still waiting, the request is rejected.
 - If both ends open an anonymous channel with the same ID, the request is now
   rejected instead of delivering messages to the wrong channel.
 
@@ -55,7 +56,8 @@ and this project adheres to
 
 - `RequestAbortedError` and `RequestTimeoutError` are now properly exported.
 - For anonymous channels inheriting the `AbortSignal` from the initial request,
-  the abort reason is now correctly forwarded to the remote and to `closeSignal`.
+  the abort reason is now correctly forwarded to the remote and to
+  `closeSignal`.
 
 ## [4.3.0] - 2026-04-30
 

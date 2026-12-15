@@ -300,3 +300,43 @@ test("exports DisconnectedError", async () => {
 	assert.ok(DisconnectedError.prototype instanceof Error)
 	assert.equal(WebSocketWrapper.DisconnectedError, DisconnectedError)
 })
+
+// ---------------------------------------------------------------------------
+// Channels closed before they are opened
+// ---------------------------------------------------------------------------
+
+test("channel closed by its handler is not opened", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	server.on("sub", function () {
+		const chan = this.channel()
+		chan.close()
+		return chan
+	})
+	await assert.rejects(client.request("sub"), /closed/)
+	assert.equal(server._anonymousChannels.size, 0)
+	assert.equal(client._anonymousChannels.size, 0)
+})
+
+test("channel of a cancelled request is not opened", async () => {
+	const [a, b] = makeSocketPair()
+	const client = new WebSocketWrapper(a)
+	const server = new WebSocketWrapper(b)
+	for (const when of ["before", "after"]) {
+		server.on(when, async function () {
+			// Create the channel either before or after the request is cancelled.
+			// Note: calling `this.channel()` again returns the same channel.
+			if (when === "before") this.channel()
+			await tick(15)
+			return this.channel()
+		})
+		const ac = new AbortController()
+		const p = client.signal(ac.signal).request(when)
+		await tick(5)
+		ac.abort()
+		await assert.rejects(p, { name: "RequestAbortedError" })
+		await tick(25)
+		assert.equal(server._anonymousChannels.size, 0, when)
+	}
+})

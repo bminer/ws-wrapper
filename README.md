@@ -489,11 +489,15 @@ Client-side example:
 
 ```javascript
 const chan = await socket.request("generateNumbers")
-for await (const value of chan) {
-	console.log(value) // 1, 2, ..., 100
+try {
+	for await (const value of chan) {
+		console.log(value) // 1, 2, ..., 100
+	}
+} finally {
+	// Channel is still open after the loop, so we close it. Use `abort()` instead
+	// to also request that the remote end close its channel.
+	chan.close()
 }
-// Iterator completed; channel is still open, so we close it
-chan.close()
 ```
 
 ### `iterableHandler` — generators as stream handlers
@@ -535,10 +539,13 @@ The client side is unchanged — `request()` resolves to the anonymous channel a
 
 ```javascript
 const chan = await socket.request("generateNumbers")
-for await (const value of chan) {
-	console.log(value) // 1, 2, ..., 100
+try {
+	for await (const value of chan) {
+		console.log(value) // 1, 2, ..., 100
+	}
+} finally {
+	chan.close()
 }
-chan.close()
 ```
 
 If the requestor aborts the anonymous channel mid-stream, the generator stops on

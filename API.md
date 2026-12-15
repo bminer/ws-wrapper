@@ -216,11 +216,14 @@ enabling one-way streaming from the handler side to the requestor side using
 ```js
 // --- Requestor side ---
 const chan = await socket.request("open-stream")
-for await (const value of chan) {
-	console.log(value)
+try {
+	for await (const value of chan) {
+		console.log(value)
+	}
+} finally {
+	// Channel is still open after the loop; close or abort when done.
+	chan.close()
 }
-// Channel is still open after the loop; close or abort when done.
-chan.close()
 
 // --- Handler side (drives the stream) ---
 socket.on("open-stream", function () {
@@ -301,8 +304,13 @@ next item arrives. If two items arrive before the consumer reads the first, the
 iterator errors with a buffer-overflow but the channel remains open.
 
 **Early exit**: breaking out of a `for await...of` loop (or calling
-`iterator.return()`) stops iteration but does **not** close the channel. Call
-`chan.close()` or `chan.abort()` afterward if the channel is no longer needed.
+`iterator.return()`) stops iteration but does **not** close the channel, so that
+it can be iterated again. If the channel is no longer needed, close it
+afterward, preferably in a `finally` block. `chan.close()` only closes the local
+end. To close the remote end as well, either call `chan.abort()` instead, which
+sends a cancellation request, or coordinate using an event of your own (e.g.
+`"stop"`). If the channel is never closed, the handler may keep sending values
+until the WebSocket disconnects.
 
 **Throwing**: calling `iterator.throw(err)` sends a cancellation message to the
 remote end (anonymous channels only), closes the channel, and rejects with

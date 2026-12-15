@@ -398,3 +398,91 @@ test("crossed creation responses with the same ID fail on both ends", async () =
 	assert.equal(two._anonymousChannels.size, 0)
 	assert.equal(one.pendingRequestCount, 0)
 })
+
+// ---------------------------------------------------------------------------
+// Disjoint request IDs (issue #25)
+// ---------------------------------------------------------------------------
+
+test("client request IDs are odd; server request IDs are even", () => {
+	for (const [options, expected] of [
+		[undefined, [1, 3, 5]],
+		[{ server: false }, [1, 3, 5]],
+		[{ server: true }, [2, 4, 6]],
+	]) {
+		const [a] = makeSocketPair()
+		const wrapper = new WebSocketWrapper(a, options)
+		for (let n = 0; n < 3; n++) wrapper.request("x").catch(() => {})
+		assert.deepEqual(
+			a.sent.map((msg) => msg.i),
+			expected
+		)
+	}
+})
+
+test("request IDs keep counting across bind()", () => {
+	const [a] = makeSocketPair()
+	const [a2] = makeSocketPair()
+	const wrapper = new WebSocketWrapper(a, { server: true })
+	wrapper.request("x").catch(() => {})
+	wrapper.bind(a2)
+	wrapper.request("x").catch(() => {})
+	assert.equal(a2.sent[0].i, 4)
+})
+
+for (const crossed of [false, true]) {
+	test(`channels opened by both ends stay separate (${crossed ? "crossed" : "sequential"})`, async () => {
+		const [a, b] = makeSocketPair()
+		const client = new WebSocketWrapper(a)
+		const server = new WebSocketWrapper(b, { server: true })
+		// The client requests channel 1, and the server requests channel 2. Each
+		// has two ends: one for its requestor, and one for its handler.
+		const chan1 = {}
+		const chan2 = {}
+		server.on("sub", function () {
+			return (chan1.handler = this.channel())
+		})
+		client.on("sub", function () {
+			return (chan2.handler = this.channel())
+		})
+		const request1 = client.request("sub")
+		if (!crossed) await request1
+		const request2 = server.request("sub")
+		chan1.requestor = await request1
+		chan2.requestor = await request2
+		assert.equal(chan1.requestor.name, "1")
+		assert.equal(chan2.requestor.name, "2")
+
+		// Send one message from each end; it must only reach the opposite end
+		const received = {
+			chan1: { requestor: [], handler: [] },
+			chan2: { requestor: [], handler: [] },
+		}
+		for (const [name, chan] of Object.entries({ chan1, chan2 })) {
+			for (const end of ["requestor", "handler"]) {
+				chan[end].on("evt", (v) => received[name][end].push(v))
+			}
+		}
+		chan1.requestor.emit("evt", "to chan1 handler")
+		chan1.handler.emit("evt", "to chan1 requestor")
+		chan2.requestor.emit("evt", "to chan2 handler")
+		chan2.handler.emit("evt", "to chan2 requestor")
+		await tick()
+		assert.deepEqual(received, {
+			chan1: {
+				requestor: ["to chan1 requestor"],
+				handler: ["to chan1 handler"],
+			},
+			chan2: {
+				requestor: ["to chan2 requestor"],
+				handler: ["to chan2 handler"],
+			},
+		})
+
+		// Closing channel 1 leaves channel 2 open
+		chan1.requestor.abort()
+		await tick()
+		assert.equal(chan1.handler.closeSignal.aborted, true)
+		assert.equal(chan2.requestor.closeSignal.aborted, false)
+		assert.equal(chan2.handler.closeSignal.aborted, false)
+	})
+}

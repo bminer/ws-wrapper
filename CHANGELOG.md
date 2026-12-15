@@ -12,9 +12,14 @@ and this project adheres to
 
 - `DisconnectedError`, the reason given when an anonymous channel or inbound
   request ends because the connection did.
+- `server` constructor option. **Set this to `true` for every WebSocket accepted
+  by a server** so that anonymous channels opened by each end never share an ID.
 
 ### Changed
 
+- Wire protocol: clients now send odd request IDs, and servers send even ones.
+  This is compatible with older versions, but both ends must be upgraded to rule
+  out anonymous channel ID collisions.
 - Anonymous channels are now closed, and requests pending on them are rejected,
   when the WebSocket disconnects or is replaced using `bind()`. Previously, they
   stayed open forever, and async iterators waiting on them would hang.

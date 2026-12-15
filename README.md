@@ -128,7 +128,7 @@ import { WebSocketServer } from "ws"
 import WebSocketWrapper from "ws-wrapper"
 var wss = new WebSocketServer({ port: 3000 })
 wss.on("connection", (socket) => {
-	socket = new WebSocketWrapper(socket)
+	socket = new WebSocketWrapper(socket, { server: true })
 	// ...
 })
 ```
@@ -190,7 +190,7 @@ import WebSocketWrapper from "ws-wrapper"
 var wss = new WebSocketServer({ port: 3000 })
 var sockets = new Set()
 wss.on("connection", (socket) => {
-	var socket = new WebSocketWrapper(socket)
+	var socket = new WebSocketWrapper(socket, { server: true })
 	sockets.add(socket)
 	socket.on("msg", function (from, msg) {
 		// `this` refers to the WebSocketWrapper instance
@@ -254,7 +254,7 @@ import WebSocketWrapper from "ws-wrapper"
 const wss = new WebSocketServer({ port: 3000 })
 const sockets = new Set()
 wss.on("connection", (socket) => {
-	socket = new WebSocketWrapper(socket)
+	socket = new WebSocketWrapper(socket, { server: true })
 	sockets.add(socket)
 	socket.on("userCount", () => {
 		// Return value is sent back to the client

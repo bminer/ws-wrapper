@@ -33,6 +33,9 @@ and this project adheres to
   counted in `activeRequestCount` forever.
 - Responses to requests received on an old connection are no longer sent on a new
   one after `bind()`, where they could settle an unrelated request.
+- An anonymous channel that is closed before its handler returns it, e.g. because
+  the request was cancelled, is no longer registered as open forever. If the
+  requestor is still waiting, the request is rejected.
 
 ## [4.3.1] - 2026-05-03
 

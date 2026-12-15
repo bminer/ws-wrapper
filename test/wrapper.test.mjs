@@ -2362,6 +2362,28 @@ test("event handler returning null sends nothing", () => {
 })
 
 // ---------------------------------------------------------------------------
+// Cancellation of an inbound request that already finished
+// ---------------------------------------------------------------------------
+
+test("late cancellation of an inbound request does not resolve an outbound request with the same ID", async () => {
+	const socket = makeSocket()
+	const wrapper = new WebSocketWrapper(socket, {})
+	wrapper.on("inbound", () => "done")
+	// Outbound request is pending
+	const outbound = wrapper.request("outbound")
+	const { i } = lastSent(socket)
+	// Inbound request with the same ID arrives and finishes
+	wrapper._onMessage(JSON.stringify({ i, a: ["inbound"] }))
+	assert.deepEqual(lastSent(socket), { i, d: "done" })
+	// Cancellation of the inbound request arrives too late
+	wrapper._onMessage(JSON.stringify({ i, x: { message: "late" }, _: 1 }))
+	assert.equal(wrapper.pendingRequestCount, 1)
+	// Outbound request still resolves with its actual response
+	wrapper._onMessage(JSON.stringify({ i, d: "answer" }))
+	assert.equal(await outbound, "answer")
+})
+
+// ---------------------------------------------------------------------------
 // Package-level named exports
 // ---------------------------------------------------------------------------
 

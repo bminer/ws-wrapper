@@ -132,6 +132,15 @@ The following message types are defined by ws-wrapper:
    { "h": 123, "x": {"message": "Request aborted"}, "_": 1 }
    ```
 
+Request IDs and anonymous channel IDs are only meaningful within a session. When
+a session ends, each end closes its anonymous channels and stops processing
+inbound requests. Responses and anonymous channel messages must not be sent in a
+different session, where the same ID may refer to something else.
+
+There is currently no way to resume a session, so it ends when the WebSocket
+disconnects. Future versions of the protocol may allow a session to continue on
+a new connection.
+
 If the message received by the WebSocket is not valid JSON or if the parsed
 Object does not match one of the above message types, then the message is simply
 ignored by ws-wrapper. Also if the JSON message contains a `ws-wrapper` property

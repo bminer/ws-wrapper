@@ -90,6 +90,9 @@ channel-specific events and requests.
   passed here. This is also how the reason from an inbound anonymous-channel
   cancellation message is surfaced to `closeSignal.reason`.
 
+  Anonymous channels are closed automatically, with a `DisconnectedError` as the
+  reason, when the WebSocket disconnects or is replaced using `socket.bind()`.
+
 ## EventEmitter-like API
 
 Both the WebSocketWrapper and WebSocketChannel implement the following methods:
@@ -345,6 +348,14 @@ This is useful for reconnecting or connecting to a different server.
   preserved across `bind()` so that newly-issued requests do not collide with
   stale ones still in flight.
 
+  Anonymous channels and inbound requests do **not** outlive the connection.
+  When the WebSocket disconnects (just before the "disconnect" event) or is
+  replaced using `bind()`:
+  - anonymous channels are closed, and requests pending on them are rejected,
+    with a `DisconnectedError`
+  - `this.signal` is aborted with a `DisconnectedError` in event handlers that
+    are still processing a request, and their responses are discarded
+
 - `socket.isConnecting` - checks the native WebSocket `readyState` and is `true`
   if and only if the state is CONNECTING.
 - `socket.isConnected` - checks the native WebSocket `readyState` is `true` if
@@ -414,15 +425,30 @@ socket
 controller.abort("User cancelled")
 ```
 
+### DisconnectedError
+
+This error is thrown when an anonymous channel or inbound request ends because
+the WebSocket disconnected. See `socket.bind()` for details.
+
+- `name` "DisconnectedError"
+- `message` "WebSocket disconnected"
+
 ### Accessing Error Classes
 
 Error classes are available in multiple ways:
 
 ```javascript
 // Named imports
-import { RequestTimeoutError, RequestAbortedError } from "ws-wrapper"
+import {
+	DisconnectedError,
+	RequestAbortedError,
+	RequestTimeoutError,
+} from "ws-wrapper"
+```
+
+```javascript
 // Via the main class
 import WebSocketWrapper from "ws-wrapper"
-const TimeoutError = WebSocketWrapper.RequestTimeoutError
-const AbortedError = WebSocketWrapper.RequestAbortedError
+const { DisconnectedError, RequestAbortedError, RequestTimeoutError } =
+	WebSocketWrapper
 ```

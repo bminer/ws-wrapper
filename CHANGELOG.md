@@ -8,6 +8,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `DisconnectedError`, the reason given when an anonymous channel or inbound
+  request ends because the connection did.
+
+### Changed
+
+- Anonymous channels are now closed, and requests pending on them are rejected,
+  when the WebSocket disconnects or is replaced using `bind()`. Previously, they
+  stayed open forever, and async iterators waiting on them would hang.
+- `this.signal` is now aborted in event handlers that are still processing a
+  request when the WebSocket disconnects or is replaced.
+
 ### Fixed
 
 - Handlers that return `null` (or a Promise resolving to `null`) now resolve the
@@ -18,6 +31,8 @@ and this project adheres to
   pending, the cancellation would incorrectly resolve it with `undefined`.
 - Requests rejected by middleware or because they have no handler are no longer
   counted in `activeRequestCount` forever.
+- Responses to requests received on an old connection are no longer sent on a new
+  one after `bind()`, where they could settle an unrelated request.
 
 ## [4.3.1] - 2026-05-03
 

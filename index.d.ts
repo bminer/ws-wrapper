@@ -331,6 +331,14 @@ export declare class RequestAbortedError extends Error {
 }
 
 /**
+ * Thrown when an anonymous channel or inbound request ends because the
+ * WebSocket disconnected or was replaced using {@link WebSocketWrapper.bind}.
+ */
+export declare class DisconnectedError extends Error {
+	name: "DisconnectedError"
+}
+
+/**
  * Wraps a WebSocket with socket.io-like event handling, Promise-based
  * request/response, and named channels.
  *
@@ -366,6 +374,9 @@ export declare class WebSocketWrapper<
 	/** {@link RequestAbortedError} class, exported for `instanceof` checks. */
 	static RequestAbortedError: typeof RequestAbortedError
 
+	/** {@link DisconnectedError} class, exported for `instanceof` checks. */
+	static DisconnectedError: typeof DisconnectedError
+
 	/**
 	 * Create a new wrapper.  If `socket` is `null` the wrapper starts
 	 * unbound; call {@link bind} later to attach a socket.
@@ -393,6 +404,8 @@ export declare class WebSocketWrapper<
 	/**
 	 * Bind this wrapper to a new socket, replacing any previously bound socket.
 	 * Any queued messages are sent immediately if the new socket is already open.
+	 * Replacing a socket closes all anonymous channels and aborts inbound requests
+	 * with a {@link DisconnectedError}, as does a disconnect.
 	 * Throws a `TypeError` if `socket` does not have `send` and `close` methods.
 	 */
 	bind(socket: WebSocketLike): this

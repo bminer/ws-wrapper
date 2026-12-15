@@ -16,6 +16,8 @@ and this project adheres to
 - A cancellation received for an **inbound** request that has already finished is
   now ignored. Previously, if an **outbound** request with the same request ID was
   pending, the cancellation would incorrectly resolve it with `undefined`.
+- Requests rejected by middleware or because they have no handler are no longer
+  counted in `activeRequestCount` forever.
 
 ## [4.3.1] - 2026-05-03
 

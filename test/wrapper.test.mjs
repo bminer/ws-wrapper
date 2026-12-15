@@ -2384,6 +2384,24 @@ test("late cancellation of an inbound request does not resolve an outbound reque
 })
 
 // ---------------------------------------------------------------------------
+// Active request tracking
+// ---------------------------------------------------------------------------
+
+test("requests that never reach a handler are not left active", () => {
+	const socket = makeSocket()
+	const wrapper = new WebSocketWrapper(socket, {})
+	wrapper._onMessage(JSON.stringify({ i: 1, a: ["no-handler"] }))
+	assert.match(lastSent(socket).e.message, /No event listener/)
+	assert.equal(wrapper.activeRequestCount, 0)
+
+	wrapper.on("blocked", () => "unreachable")
+	wrapper.use((name, args, next) => next(new Error("denied")))
+	wrapper._onMessage(JSON.stringify({ i: 2, a: ["blocked"] }))
+	assert.equal(lastSent(socket).e.message, "denied")
+	assert.equal(wrapper.activeRequestCount, 0)
+})
+
+// ---------------------------------------------------------------------------
 // Package-level named exports
 // ---------------------------------------------------------------------------
 

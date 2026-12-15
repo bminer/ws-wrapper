@@ -139,8 +139,9 @@ Both the WebSocketWrapper and WebSocketChannel implement the following methods:
   - `const anonChan = this.channel()` Creates and returns an anonymous channel
     scoped to this request. Returns the same channel instance if called more
     than once for the same request. Calling `emit()` or `request()` on the
-    channel before returning it from the handler throws an error; once the
-    channel is delivered to the requestor, all methods are available.
+    channel before returning it from the handler throws an error. Even then,
+    wait for the requestor to signal that it is ready (e.g. by emitting
+    `"start"`); events sent before it registers its listeners are lost.
 
 - `channel.once(eventName, listener)` Adds a one time `listener` function for
   the event named `eventName`; otherwise, this behaves exactly like `on` above.

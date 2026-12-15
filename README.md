@@ -414,8 +414,8 @@ socket.on("watchTemperature", function () {
 		// Clean up when the channel is closed
 		chan.closeSignal?.addEventListener("abort", () => clearInterval(timer))
 	})
-	// Note: calling `chan.emit()` or `chan.request()` is not allowed here...
-	// You have to return the channel first!
+	// Note: `chan.emit()` and `chan.request()` throw until `chan` is returned.
+	// Even then, wait for "start"; the client may not be listening yet.
 	return chan // returning a channel sends it to the requestor
 })
 ```
